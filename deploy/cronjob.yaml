@@ -1,0 +1,38 @@
+# Runs a rules + LLM scan every 15 minutes in dry-run mode and logs the report.
+# Create the API key secret first:
+#   kubectl -n ops-agent create secret generic ops-agent-llm --from-literal=ANTHROPIC_API_KEY=...
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ops-agent-scan
+  namespace: ops-agent
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          serviceAccountName: ops-agent
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: agent
+              image: ghcr.io/teja-reddy43/k8s-ai-ops-agent:latest
+              args: ["scan", "--json"]
+              envFrom:
+                - secretRef:
+                    name: ops-agent-llm
+                    optional: true
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { cpu: 200m, memory: 256Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
